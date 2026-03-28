@@ -21,6 +21,19 @@ const io = new Server(server, {
 
 const users = new Map<string, AnimeProfile>();
 
+const getOnlineProfiles = (): AnimeProfile[] => {
+  return Array.from(users.values());
+};
+
+const findSocketIdByProfileId = (profileId: string): string | undefined => {
+  for (const [socketId, profile] of users.entries()) {
+    if (profile.id === profileId) {
+      return socketId;
+    }
+  }
+  return undefined;
+};
+
 io.on('connection', (socket) => {
   console.log('A shinobi connected:', socket.id);
 
@@ -28,14 +41,22 @@ io.on('connection', (socket) => {
     users.set(socket.id, profile);
     console.log(`[IDENTITY_LINKED] ${profile.name} (ID: ${profile.id}) joined as ${profile.character_class}`);
     socket.broadcast.emit('user_joined', profile);
+    io.emit('users_snapshot', getOnlineProfiles());
   });
 
   socket.on('send_message', (message: Message) => {
     // Log metadata only, never content
-    console.log(`[MESSAGE_RELAY] From: ${message.sender_id} | Type: ${message.type} | Priority: ${message.priority}`);
-    
-    // Broadcast the encrypted payload to all clients
-    io.emit('new_message', message);
+    console.log(`[MESSAGE_RELAY] From: ${message.sender_id} -> ${message.recipient_id} | Type: ${message.type} | Priority: ${message.priority}`);
+
+    // Targeted relay for direct encrypted messages.
+    if (message.recipient_id === 'all') {
+      io.emit('new_message', message);
+    } else {
+      const recipientSocketId = findSocketIdByProfileId(message.recipient_id);
+      if (recipientSocketId) {
+        io.to(recipientSocketId).emit('new_message', message);
+      }
+    }
     
     // Simple XP Progression system
     const profile = users.get(socket.id);
@@ -50,6 +71,7 @@ io.on('connection', (socket) => {
     if (profile) {
       console.log(`[IDENTITY_VANISHED] ${profile.name} left the network.`);
       users.delete(socket.id);
+      io.emit('users_snapshot', getOnlineProfiles());
     }
   });
 });

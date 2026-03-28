@@ -14,12 +14,17 @@ export interface AnimeProfile {
 
 export type JutsuType = 'messenger_bird' | 'sealing_scroll' | 'substitution_jutsu' | 'fireball' | 'smoke';
 
+export type EncryptionScheme = 'rsa_oaep' | 'hybrid_aes_gcm_rsa_oaep';
+
 export interface Message {
   id: string;
   sender_id: string;
   sender_name: string;
   recipient_id: string;
   encrypted_blob: string; // Base64 encoded ciphertext
+  encrypted_key?: string; // Base64 encrypted AES key for hybrid mode
+  iv?: string; // Base64 IV for AES-GCM
+  encryption_scheme?: EncryptionScheme;
   timestamp: number;
   type: 'text' | 'image' | 'jutsu';
   jutsu_type?: JutsuType;

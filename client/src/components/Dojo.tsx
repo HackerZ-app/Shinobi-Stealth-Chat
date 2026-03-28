@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { AnimeProfile, getShinobiRank, getRankColor } from '../types/types';
+import React from 'react';
+import { motion } from 'framer-motion';
+import type { AnimeProfile } from '../types/types';
+import { getShinobiRank, getRankColor } from '../types/types';
 import { CryptoService } from '../services/crypto';
-import { Shield, Zap, RefreshCw, EyeOff, Eye, Trophy, Target } from 'lucide-react';
+import { RefreshCw, EyeOff, Eye, Trophy } from 'lucide-react';
 
 interface DojoProps {
   profile: AnimeProfile;

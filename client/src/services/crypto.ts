@@ -1,11 +1,23 @@
 import { StorageService } from './storage';
 
+interface EncryptedPayload {
+  encrypted_blob: string;
+  encrypted_key?: string;
+  iv?: string;
+  encryption_scheme: 'rsa_oaep' | 'hybrid_aes_gcm_rsa_oaep';
+}
+
 export class CryptoService {
   private static readonly ALGORITHM = {
     name: 'RSA-OAEP',
     modulusLength: 2048,
     publicExponent: new Uint8Array([1, 0, 1]),
     hash: 'SHA-256',
+  };
+
+  private static readonly AES_ALGORITHM = {
+    name: 'AES-GCM',
+    length: 256,
   };
 
   /**
@@ -74,6 +86,77 @@ export class CryptoService {
       encryptedData
     );
     return new TextDecoder().decode(decrypted);
+  }
+
+  /**
+   * Encrypts message content with AES-GCM and wraps the AES key using recipient RSA public key.
+   */
+  static async encryptForRecipient(message: string, publicKey: CryptoKey): Promise<EncryptedPayload> {
+    const aesKey = await window.crypto.subtle.generateKey(
+      this.AES_ALGORITHM,
+      true,
+      ['encrypt', 'decrypt']
+    );
+
+    const iv = window.crypto.getRandomValues(new Uint8Array(12));
+    const encodedMessage = new TextEncoder().encode(message);
+
+    const encryptedMessage = await window.crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv },
+      aesKey,
+      encodedMessage
+    );
+
+    const exportedAesKey = await window.crypto.subtle.exportKey('raw', aesKey);
+    const wrappedAesKey = await window.crypto.subtle.encrypt(
+      { name: 'RSA-OAEP' },
+      publicKey,
+      exportedAesKey
+    );
+
+    return {
+      encrypted_blob: this.arrayBufferToBase64(encryptedMessage),
+      encrypted_key: this.arrayBufferToBase64(wrappedAesKey),
+      iv: this.arrayBufferToBase64(iv.buffer),
+      encryption_scheme: 'hybrid_aes_gcm_rsa_oaep',
+    };
+  }
+
+  /**
+   * Decrypts either legacy RSA payloads or hybrid AES-GCM payloads.
+   */
+  static async decryptMessage(payload: EncryptedPayload, privateKey: CryptoKey): Promise<string> {
+    if (
+      payload.encryption_scheme === 'hybrid_aes_gcm_rsa_oaep' &&
+      payload.encrypted_key &&
+      payload.iv
+    ) {
+      const wrappedKey = this.base64ToArrayBuffer(payload.encrypted_key);
+      const rawAesKey = await window.crypto.subtle.decrypt(
+        { name: 'RSA-OAEP' },
+        privateKey,
+        wrappedKey
+      );
+
+      const aesKey = await window.crypto.subtle.importKey(
+        'raw',
+        rawAesKey,
+        { name: 'AES-GCM' },
+        false,
+        ['decrypt']
+      );
+
+      const encryptedData = this.base64ToArrayBuffer(payload.encrypted_blob);
+      const iv = new Uint8Array(this.base64ToArrayBuffer(payload.iv));
+      const decrypted = await window.crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv },
+        aesKey,
+        encryptedData
+      );
+      return new TextDecoder().decode(decrypted);
+    }
+
+    return this.decrypt(payload.encrypted_blob, privateKey);
   }
 
   // Helper functions for Base64 conversion

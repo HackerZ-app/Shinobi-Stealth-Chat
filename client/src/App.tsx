@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react'; // Added useEffect here
 import { motion, AnimatePresence } from 'framer-motion';
 import { CryptoService } from './services/crypto';
 import type { AnimeProfile, CharacterClass } from './types/types';
-import { Shield, Zap, ScrollText, User, Ghost, ShieldAlert } from 'lucide-react';
+import { Shield, Zap, ScrollText, Ghost, ShieldAlert } from 'lucide-react';
 import { SocketProvider } from './context/SocketContext';
 
 // Components
@@ -67,6 +67,7 @@ const AppContent: React.FC = () => {
   };
 
   const onMissionComplete = (xp: number, message: string) => {
+    void xp;
     setMissionToast(message);
     setTimeout(() => setMissionToast(null), 3000);
   };

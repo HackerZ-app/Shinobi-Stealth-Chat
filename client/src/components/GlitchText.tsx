@@ -23,7 +23,7 @@ const GlitchText: React.FC<GlitchTextProps> = ({ text, isUnsealing, onComplete }
     const maxIterations = text.length;
 
     interval = window.setInterval(() => {
-      setDisplayText((prev) => {
+      setDisplayText(() => {
         return text
           .split('')
           .map((char, index) => {

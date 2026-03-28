@@ -8,4 +8,12 @@ export default defineConfig({
     react(),
     tailwindcss(), // This handles all the CSS magic for v4
   ],
+  server: {
+    proxy: {
+      '/socket.io': {
+        target: 'http://localhost:5000',
+        ws: true,
+      },
+    },
+  },
 })

@@ -1,17 +1,20 @@
 import { motion } from 'framer-motion'; 
-import { useState, useEffect } from 'react'; 
+import { useState } from 'react'; 
 import { CryptoService } from '../services/crypto';
 import GlitchText from './GlitchText';
 
 interface MessageProps { 
   encryptedBlob: string;
+  encryptedKey?: string;
+  iv?: string;
+  encryptionScheme?: 'rsa_oaep' | 'hybrid_aes_gcm_rsa_oaep';
   privateKey: CryptoKey;
   sender: string; 
   isMe: boolean; 
   character: string; // e.g., 'Naruto' 
 } 
  
-export const MessageBubble = ({ encryptedBlob, privateKey, sender, isMe, character }: MessageProps) => { 
+export const MessageBubble = ({ encryptedBlob, encryptedKey, iv, encryptionScheme, privateKey, sender, isMe, character }: MessageProps) => { 
   const [isUnsealed, setIsUnsealed] = useState(false); 
   const [decryptedText, setDecryptedText] = useState('');
   const [isDecrypted, setIsDecrypted] = useState(false);
@@ -26,7 +29,15 @@ export const MessageBubble = ({ encryptedBlob, privateKey, sender, isMe, charact
     if (isDecrypted || isUnsealed) return;
     setIsUnsealed(true);
     try {
-      const text = await CryptoService.decrypt(encryptedBlob, privateKey);
+      const text = await CryptoService.decryptMessage(
+        {
+          encrypted_blob: encryptedBlob,
+          encrypted_key: encryptedKey,
+          iv,
+          encryption_scheme: encryptionScheme ?? 'rsa_oaep',
+        },
+        privateKey
+      );
       setDecryptedText(text);
     } catch (e) {
       setDecryptedText('ERROR: SEAL BROKEN');

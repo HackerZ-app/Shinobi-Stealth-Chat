@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { getRankColor, type AnimeProfile, type Message, type JutsuEffect, type JutsuType, getShinobiRank } from '../types/types.ts';
+import { type AnimeProfile, type Message, type JutsuEffect, type JutsuType, getShinobiRank } from '../types/types';
 import { CryptoService } from '../services/crypto';
-import { Send, Ghost, Trash2, Flame, Wind, ShieldCheck } from 'lucide-react';
+import { Send, Ghost, Flame, ShieldCheck } from 'lucide-react';
 import { useSocket } from '../context/SocketContext';
 import JutsuHandler from './JutsuHandler';
 import { MessageBubble } from './MessageBubble';
@@ -13,13 +13,13 @@ interface ChatRoomProps {
 }
 
 const ChatRoom: React.FC<ChatRoomProps> = ({ profile, keyPair }) => {
-  const { messages, sendMessage, joinChat } = useSocket();
+  const { messages, onlineUsers, sendMessage, addLocalMessage, joinChat } = useSocket();
   const [input, setInput] = useState('');
+  const [selectedRecipientId, setSelectedRecipientId] = useState('');
   const [jutsuActive, setJutsuActive] = useState<JutsuEffect | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const rank = getShinobiRank(profile.xp_level);
-  const rankColor = getRankColor(rank);
 
   useEffect(() => {
     joinChat(profile);
@@ -31,21 +31,38 @@ const ChatRoom: React.FC<ChatRoomProps> = ({ profile, keyPair }) => {
     }
   }, [messages]);
 
+  const availableRecipients = onlineUsers.filter((user) => user.id !== profile.id);
+
+  useEffect(() => {
+    if (!selectedRecipientId && availableRecipients.length > 0) {
+      setSelectedRecipientId(availableRecipients[0].id);
+    }
+  }, [availableRecipients, selectedRecipientId]);
+
   const handleSendMessage = async (e?: React.FormEvent, priority: 'normal' | 'high' = 'normal') => {
     if (e) e.preventDefault();
     if (!input.trim()) return;
+    if (!selectedRecipientId) return;
+
+    const recipient = availableRecipients.find((user) => user.id === selectedRecipientId);
+    if (!recipient) return;
 
     const jutsuType: JutsuType = priority === 'high' ? 'fireball' : 'sealing_scroll';
     setJutsuActive({ type: jutsuType, status: 'pending' });
-    
-    const encrypted = await CryptoService.encrypt(input, keyPair.publicKey);
+
+    const recipientPublicKey = await CryptoService.importPublicKey(recipient.public_key);
+    const encrypted = await CryptoService.encryptForRecipient(input, recipientPublicKey);
+    const selfEncrypted = await CryptoService.encryptForRecipient(input, keyPair.publicKey);
 
     const newMessage: Message = {
       id: Math.random().toString(36).substr(2, 9),
       sender_id: profile.id,
       sender_name: profile.stealth_mode ? 'ANONYMOUS_SHINOBI' : profile.name,
-      recipient_id: 'all',
-      encrypted_blob: encrypted,
+      recipient_id: recipient.id,
+      encrypted_blob: encrypted.encrypted_blob,
+      encrypted_key: encrypted.encrypted_key,
+      iv: encrypted.iv,
+      encryption_scheme: encrypted.encryption_scheme,
       timestamp: Date.now(),
       type: 'text',
       priority: priority,
@@ -55,6 +72,17 @@ const ChatRoom: React.FC<ChatRoomProps> = ({ profile, keyPair }) => {
 
     setTimeout(() => {
       setJutsuActive({ type: 'messenger_bird', status: 'pending' });
+
+      // Local encrypted echo lets the sender decrypt their own message with their private key.
+      addLocalMessage({
+        ...newMessage,
+        id: `${newMessage.id}-local`,
+        encrypted_blob: selfEncrypted.encrypted_blob,
+        encrypted_key: selfEncrypted.encrypted_key,
+        iv: selfEncrypted.iv,
+        encryption_scheme: selfEncrypted.encryption_scheme,
+      });
+
       sendMessage(newMessage);
       setInput('');
       
@@ -111,6 +139,9 @@ const ChatRoom: React.FC<ChatRoomProps> = ({ profile, keyPair }) => {
             <MessageBubble
               key={msg.id}
               encryptedBlob={msg.encrypted_blob}
+              encryptedKey={msg.encrypted_key}
+              iv={msg.iv}
+              encryptionScheme={msg.encryption_scheme}
               privateKey={keyPair.privateKey}
               sender={msg.sender_name}
               isMe={msg.sender_id === profile.id}
@@ -136,18 +167,37 @@ const ChatRoom: React.FC<ChatRoomProps> = ({ profile, keyPair }) => {
 
       {/* Input Area */}
       <div className="p-4 bg-black/80 border-t border-shinobi-cyan/30">
+        <div className="mb-3 flex items-center gap-3">
+          <label className="text-[10px] font-cyber uppercase tracking-widest opacity-60">Target</label>
+          <select
+            value={selectedRecipientId}
+            onChange={(e) => setSelectedRecipientId(e.target.value)}
+            className="bg-black/60 border border-shinobi-cyan/30 px-3 py-2 text-xs font-cyber uppercase tracking-widest outline-none"
+          >
+            {availableRecipients.length === 0 && (
+              <option value="">No shinobi online</option>
+            )}
+            {availableRecipients.map((user) => (
+              <option key={user.id} value={user.id}>
+                {user.name} ({user.character_class})
+              </option>
+            ))}
+          </select>
+        </div>
+
         <form onSubmit={handleSendMessage} className="relative flex items-center gap-3">
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder={profile.stealth_mode ? "Sending cloaked transmission..." : "Type encrypted scroll..."}
+            disabled={availableRecipients.length === 0}
             className={`flex-1 bg-white/5 border p-4 pr-24 text-sm outline-none transition-all font-anime rounded-none placeholder:opacity-30 ${profile.stealth_mode ? 'border-shinobi-purple/30 focus:border-shinobi-purple' : 'border-shinobi-cyan/20 focus:border-shinobi-cyan'}`}
           />
           <div className="absolute right-2 flex items-center gap-2">
              <button
               type="button"
-              onClick={(e) => handleSendMessage(undefined, 'high')}
+              onClick={() => handleSendMessage(undefined, 'high')}
               className="p-2 text-shinobi-red hover:bg-shinobi-red/10 transition-colors"
               title="Katon: Fireball Jutsu (High Priority)"
             >

@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { JutsuType } from '../types/types';
+import type { JutsuType } from '../types/types';
 import { Send, ScrollText, Flame, Wind } from 'lucide-react';
 
 interface JutsuHandlerProps {
